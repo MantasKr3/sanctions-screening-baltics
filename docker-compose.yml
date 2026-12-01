@@ -1,0 +1,18 @@
+# One image, run as one-off jobs. A scheduler (cron, Kubernetes CronJob, a cloud job service)
+# runs `daily` every day and `quarterly` every quarter.
+#
+#   docker compose run --rm screening fetch --registers
+#   docker compose run --rm screening screen --name "Foo UAB" --country LT --reg 123456789
+#   docker compose run --rm screening daily
+services:
+  screening:
+    build: .
+    image: sanctions-screening:0.1
+    env_file:
+      - path: .env
+        required: false
+    # Fixed here because it outranks .env, where the copied example leaves the value empty.
+    environment:
+      SCREENING_DATA_DIR: /data
+    volumes:
+      - ./data:/data

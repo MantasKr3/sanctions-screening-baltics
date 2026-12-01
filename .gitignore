@@ -1,0 +1,18 @@
+# Local data: snapshots, registers, audit log
+data/
+
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Local outputs from the walkthrough
+audit-export/
+my-reviews.jsonl

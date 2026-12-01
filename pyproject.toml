@@ -1,0 +1,30 @@
+[project]
+name = "baltic-sanctions-screening"
+version = "0.1.0"
+description = "Screens Baltic suppliers, their owners and directors against official sanctions lists."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.15",
+    "beautifulsoup4>=4.15",
+    "httpx>=0.29",
+    "pydantic>=2.14",
+    "pyyaml>=6.0.4",
+    "rapidfuzz>=3.14",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9.2"]
+
+[project.scripts]
+screening = "screening.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["screening", "evaluation"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

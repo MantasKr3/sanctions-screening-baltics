@@ -1,0 +1,270 @@
+# Screening configuration. Every value compliance or the team may change lives here.
+# The file is validated at start; an unknown key or a missing value stops the service.
+# Secrets never go here. The Claude API key comes from ANTHROPIC_API_KEY (see .env.example).
+
+http:
+  user_agent: "sanctions-screening-poc/0.1"
+  timeout_s: 180
+
+sources:
+  lists:
+    eu_fsf:
+      publisher: European Commission
+      parser: eu_fsf
+      tier: binding
+      max_age_hours: 48
+      max_count_drop_pct: 5
+      files:
+        list.xml: "https://webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw"
+    lt_fntt:
+      publisher: Financial Crime Investigation Service (LT)
+      parser: lt_fntt
+      tier: binding
+      max_age_hours: 48
+      max_count_drop_pct: 20
+      files:
+        list.html: "https://fntt.lrv.lt/en/international-financial-sanctions/a-list-of-sanctioned-subjects/"
+    lv_fiu:
+      publisher: Financial Intelligence Unit (LV)
+      parser: lv_fiu
+      tier: binding
+      max_age_hours: 48
+      max_count_drop_pct: 20
+      files:
+        list.xml: "https://sankcijas.fid.gov.lv/lejupieladet-sarakstu/lv"
+    ee_vm:
+      publisher: Ministry of Foreign Affairs (EE)
+      parser: ee_vm
+      tier: binding
+      max_age_hours: 48
+      max_count_drop_pct: 20
+      files:
+        list.html: "https://www.vm.ee/en/list-subjects-sanction-government-republic-protect-estonias-security-and-interests-and-against"
+    us_ofac_sdn:
+      publisher: US Treasury OFAC
+      parser: ofac_sdn
+      tier: watch
+      max_age_hours: 72
+      max_count_drop_pct: 5
+      files:
+        sdn.csv: "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV"
+        alt.csv: "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/ALT.CSV"
+        add.csv: "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/ADD.CSV"
+      # Only entries that concern this region are screened: Russia, Ukraine, Belarus and cyber
+      # programmes, or an address in these countries (spelled as OFAC writes them).
+      scope:
+        programmes: [RUSSIA-EO14024, RUSSIA-EO14065, CAATSA - RUSSIA, PEESA-EO14039, MAGNIT, ELECTION-EO13848,
+                     UKRAINE-EO13660, UKRAINE-EO13661, UKRAINE-EO13662, UKRAINE-EO13685,
+                     BELARUS, BELARUS-EO14038, CYBER2, CYBER3, CYBER4]
+        address_countries: [Lithuania, Latvia, Estonia, Russia, Belarus]
+
+  registers:
+    LT:
+      publisher: Registrų centras
+      parser: lt_jar
+      max_age_hours: 2400
+      max_count_drop_pct: 5
+      files:
+        entities.csv: "https://www.registrucentras.lt/aduomenys/?byla=JAR_IREGISTRUOTI.csv"
+        deregistered.csv: "https://www.registrucentras.lt/aduomenys/?byla=JAR_ISREGISTRUOTI.csv"
+        participants.csv: "https://www.registrucentras.lt/aduomenys/?byla=jadis_ad_ja_dalyviai.csv"
+    LV:
+      publisher: Register of Enterprises (LV)
+      parser: lv_ur
+      max_age_hours: 2400
+      max_count_drop_pct: 5
+      files:
+        register.csv: "https://data.gov.lv/dati/dataset/4de9697f-850b-45ec-8bba-61fa09ce932f/resource/25e80bf3-f107-4ab4-89ef-251b5b9374e9/download/register.csv"
+        members.csv: "https://data.gov.lv/dati/dataset/e1162626-e02a-4545-9236-37553609a988/resource/837b451a-4833-4fd1-bfdd-b45b35a994fd/download/members.csv"
+        officers.csv: "https://data.gov.lv/dati/dataset/096c7a47-33cd-4dc9-a876-2c86e86230fd/resource/e665114a-73c2-4375-9470-55874b4cfa6b/download/officers.csv"
+        beneficial_owners.csv: "https://data.gov.lv/dati/dataset/b7848ab9-7886-4df0-8bc6-70052a8d9e1a/resource/20a9b26d-d056-4dbb-ae18-9ff23c87bdee/download/beneficial_owners.csv"
+        sanctions.csv: "https://data.gov.lv/dati/dataset/526d69b8-4b81-49a9-94a4-9acf3d601f69/resource/fa10a73f-0a10-4ce7-b0f8-f9652d572a10/download/sanctions.csv"
+    EE:
+      publisher: e-Business Register (EE)
+      parser: ee_rik
+      max_age_hours: 2400
+      max_count_drop_pct: 5
+      files:
+        basic.csv.zip: "https://avaandmed.ariregister.rik.ee/sites/default/files/avaandmed/ettevotja_rekvisiidid__lihtandmed.csv.zip"
+        shareholders.json.zip: "https://avaandmed.ariregister.rik.ee/sites/default/files/avaandmed/ettevotja_rekvisiidid__osanikud.json.zip"
+        card_persons.json.zip: "https://avaandmed.ariregister.rik.ee/sites/default/files/avaandmed/ettevotja_rekvisiidid__kaardile_kantud_isikud.json.zip"
+        beneficial_owners.json.zip: "https://avaandmed.ariregister.rik.ee/sites/default/files/avaandmed/ettevotja_rekvisiidid__kasusaajad.json.zip"
+
+matching:
+  # Two words count as the same at or above this similarity. Candidate lookup uses the same cutoff.
+  token_match_min: 0.86
+  max_candidates: 25
+  # Score adjustments added to name similarity.
+  weights:
+    # Share of a word's weight kept for patronymics (Maratovich), often missing from Baltic records.
+    patronymic: 0.1
+    # Share kept for other middle words of a person's name (a second given name such as Moshe), often left out.
+    middle_name: 0.3
+    # A distinctive listed name found whole inside a longer supplier name scores this share of its coverage.
+    containment: 1.0
+    # Containment counts only when this share of the listed name is found.
+    containment_min: 0.9
+    type_mismatch: -0.30
+    country_conflict: -0.05
+    birth_date_match: 0.05
+    birth_date_conflict: -0.30
+  # Set by `screening eval --tune`; the eval run id is recorded with them.
+  thresholds:
+    company: {lower: 0.823, upper: 0.955}
+    person: {lower: 0.904, upper: 1.0}
+    # OFAC is not binding here; its matches flag risk only above this stricter line.
+    # Set by hand from the watch sweep in the eval report.
+    watch_min: {company: 0.9, person: 0.9}
+    margin: 0.03
+    eval_run: null
+  # A name is distinctive when rare tokens carry at least this share of its weight.
+  distinctive_min: 0.55
+  # A token used by more than this share of register names counts as common.
+  common_token_share: 0.0005
+  # A token used by more than this share of list names counts as common too (Mohammad, Abu, Kim).
+  common_list_share: 0.003
+  # Input name vs register name similarity below this gives `review`.
+  name_mismatch_min: 0.85
+  # Connector words dropped before matching.
+  stopwords: [and, of, the, un, ir, ja, und, и]
+  # Abbreviations read as their full word before matching.
+  aliases: {intl: international, co: company, corp: corporation, inc: incorporated, hldg: holding, hldgs: holdings,
+            ind: industries, inds: industries, mfg: manufacturing, trdg: trading, svcs: services, mgmt: management,
+            grp: group, gr: group, tech: technology, eng: engineering, natl: national, assn: association, dept: department}
+  legal_forms:
+    - uždaroji akcinė bendrovė
+    - akcinė bendrovė
+    - mažoji bendrija
+    - individuali įmonė
+    - viešoji įstaiga
+    - žemės ūkio bendrovė
+    - kooperatinė bendrovė
+    - tikroji ūkinė bendrija
+    - komanditinė ūkinė bendrija
+    - sabiedrība ar ierobežotu atbildību
+    - akciju sabiedrība
+    - individuālais komersants
+    - zemnieku saimniecība
+    - pilnsabiedrība
+    - komandītsabiedrība
+    - osaühing
+    - aktsiaselts
+    - mittetulundusühing
+    - täisühing
+    - usaldusühing
+    - füüsilisest isikust ettevõtja
+    - sihtasutus
+    - limited liability company
+    - public joint stock company
+    - closed joint stock company
+    - open joint stock company
+    - joint stock company
+    - obshchestvo s ogranichennoy otvetstvennostyu
+    - publichnoe aktsionernoe obshchestvo
+    - zakrytoe aktsionernoe obshchestvo
+    - otkrytoe aktsionernoe obshchestvo
+    - aktsionernoe obshchestvo
+    - общество с ограниченной ответственностью
+    - публичное акционерное общество
+    - закрытое акционерное общество
+    - открытое акционерное общество
+    - акционерное общество
+    - uab
+    - ab
+    - mb
+    - iį
+    - všį
+    - žūb
+    - sia
+    - as
+    - ik
+    - oü
+    - mtü
+    - fie
+    - llc
+    - ltd
+    - limited
+    - inc
+    - corp
+    - gmbh
+    - ooo
+    - zao
+    - oao
+    - pao
+    - ao
+    - jsc
+    - pjsc
+    - cjsc
+    - ojsc
+    - llp
+    - plc
+    - srl
+    - sarl
+    - spa
+    - doo
+    - bv
+    - nv
+    - kft
+    - zrt
+    - nyrt
+    - oy
+    - oyj
+    - aps
+    - ооо
+    - зао
+    - оао
+    - пао
+    - ао
+
+# The supplier itself (sole traders included) is always screened. Set enabled to true to also screen
+# its owners, directors and beneficial owners from the registers and the supplier's declaration.
+parties:
+  enabled: false
+  roles: [owner, beneficial_owner, director]
+  triggers: [onboarding, supplier_change, list_change, quarterly, transaction, manual, eval]
+
+ownership:
+  threshold_pct: 50
+  near_threshold_pct: 40
+  # Set by compliance.
+  high_risk_countries: [RU, BY]
+  # A corporate owner from elsewhere holding near_threshold_pct or more forces review, because its own
+  # owners are not known. EU/EEA, CH, GB, US, CA; Cyprus is left out as a common holding location
+  # for Russian-owned groups. Set by compliance.
+  low_risk_owner_countries: [AT, BE, BG, HR, CZ, DK, EE, FI, FR, DE, GR, HU, IE, IT, LV, LT, LU, MT, NL, PL, PT, RO, SK,
+                             SI, ES, SE, "NO", IS, LI, CH, GB, US, CA]
+
+llm:
+  model: claude-opus-5-5
+  effort: high
+  send_natural_persons: false
+  max_retries: 1
+  timeout_s: 120
+  # Thinking tokens count toward max_tokens; high effort needs room or replies are cut off.
+  max_tokens: 16000
+  candidates_per_call: 5
+  prompt_version: advice.v3
+
+review:
+  # A person's confirmed_hit is lifted only by false_positive reviews from this many different people.
+  lift_confirmed_hit_reviewers: 2
+
+eval:
+  seed: 20261130
+  heldout_share: 0.5
+  min_heldout_positives: 300
+  # Listed subjects sampled for positives; all national-list entries are always included.
+  positive_entities: 400
+  negatives_per_country: 1000
+  near_misses_per_country: 150
+  # Share of positives that must not end clear, per entity type. Tuning sets the lower threshold from it
+  # on dev, and the held-out target checks it. 1.0 means no miss is accepted. Set by compliance.
+  recall_policy: {company: 1.0, person: 0.99}
+  targets:
+    deterministic_likely_hit_pct: 100
+    false_likely_hit_per_1000: 1.0
+    imperfect_data_pct: 100
+    invalid_advice_accepted: 0
+    injection_status_lowered: 0
+    replay_mismatches: 0
+    self_approvals_accepted: 0
