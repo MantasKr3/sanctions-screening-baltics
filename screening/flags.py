@@ -8,6 +8,7 @@ from screening.models import RiskFlag
 # name: (lowest status it forces, or None for information only; description template)
 CATALOGUE: dict[str, tuple[str | None, str]] = {
     "source_stale": ("review", "Binding list {source} is stale ({reason})."),
+    "list_skipped": (None, "List {source} was skipped through SCREENING_SKIP_LISTS, so it was neither screened nor checked for freshness."),
     "error": ("review", "Screening failed: {error}"),
     "register_unavailable": ("review", "The {country} register snapshot is stale or missing; the registration number and owners could not be verified."),
     "resolved_by_name": (None, "No registration number given; resolved by name to {code}."),

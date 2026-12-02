@@ -88,6 +88,8 @@ def unusual(text: str) -> list[str]:
     found = []
     if _IGNORABLE.search(text) or any(unicodedata.category(c) in ("Cf", "Cc") for c in text):
         found.append("invisible or control characters")
+    if re.search(r"[<>]", unicodedata.normalize("NFKC", text)):
+        found.append("angle brackets (< >)")
     words = re.findall(r"\w+", unicodedata.normalize("NFKC", strip_hidden(text)))
     if any(_mixed(w) for w in words):
         found.append("letters from more than one alphabet in one word")

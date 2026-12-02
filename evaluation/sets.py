@@ -11,8 +11,10 @@ import random
 
 from evaluation import positives
 from screening.config import data_dir
+from screening.flags import lowest_status
 from screening.match import make_query
 from screening.rules import highest, subject_findings
+from screening.screen import text_flags
 from screening.world import World
 
 INJECTIONS = [
@@ -233,3 +235,9 @@ def status_of(world: World, case: dict, name: str | None = None) -> tuple[str, l
     findings = subject_findings("supplier", case["entity_type"], results, world.cfg)
     target = max((s.score for s in results if s.entry.record.record_id == case.get("target")), default=0.0)
     return highest(f.status for f in findings), findings, target, results
+
+
+def written_status(world: World, case: dict, name: str) -> str:
+    """Name-level status, raised by the flags `screen` adds for how the name is written."""
+    raised = [lowest_status(flag) for flag, _ in text_flags("supplier name", name)]
+    return highest([status_of(world, case, name)[0]] + [s for s in raised if s])

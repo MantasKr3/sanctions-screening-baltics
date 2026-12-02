@@ -130,6 +130,8 @@ def cmd_status(args, loaded) -> int:
         state = "CHANGED" if changed else "fresh" if f.fresh else "STALE"
         stale_binding += tier == "binding" and (changed or not f.fresh)
         print(f"{name:12} {tier:8} {state:7} {f.last_ok or '-':28} {'records differ from what was fetched' if changed else f.reason}")
+    for name in cfg.sources.skipped:
+        print(f"{name:12} {'-':8} SKIPPED {'-':28} left out by {config_mod.SKIP_ENV}")
     return 1 if stale_binding else 0
 
 
@@ -138,7 +140,7 @@ def _supplier_from_args(args) -> Supplier:
         raise SystemExit("screen needs --name and --country (ISO code), or --file with a supplier JSON.")
     try:
         if args.file:
-            return Supplier.model_validate_json(open(args.file, encoding="utf-8").read())
+            return Supplier.model_validate_json(open(args.file, encoding="utf-8-sig").read())
         return Supplier(
             supplier_id=args.id or "adhoc", name=args.name, country=args.country, entity_type=args.type,
             registration_number=args.reg, vat_number=args.vat, address=args.address, birth_date=args.dob, submitted_by=args.submitted_by,
@@ -379,6 +381,9 @@ def main(argv: list[str] | None = None) -> None:
     args = build_parser().parse_args(argv)
     check_clock(args)
     loaded = config_mod.load(args.config)
+    if skipped := loaded.cfg.sources.skipped:
+        print(f"Skipping {', '.join(skipped)} ({config_mod.SKIP_ENV}). It is neither screened nor checked for freshness, "
+              "and every decision records the skip.", file=sys.stderr)
     sys.exit(COMMANDS[args.command](args, loaded))
 
 

@@ -65,3 +65,16 @@ uv sync --extra dev       # or: docker compose build, then docker compose run --
    ```
 
 `uv run screening --help` lists the other commands.
+
+## Running without one list
+
+A binding list whose last download failed is stale. No supplier can then come out `clear`, and every gate holds until a download succeeds. To test the rest of the system while a list site is down, leave that list out for the current shell:
+
+```bash
+export SCREENING_SKIP_LISTS=lv_fiu        # PowerShell: $env:SCREENING_SKIP_LISTS = "lv_fiu"
+```
+
+- The list is neither screened nor checked for freshness. `status` shows it as `SKIPPED`, and every command prints a warning.
+- Every decision carries the `list_skipped` note and stores the config it used, so replay gives the same answer.
+- With Docker, pass it per command: `docker compose run --rm -e SCREENING_SKIP_LISTS=lv_fiu screening status`.
+- Unset it to screen the list again. It is for testing only, never for production.

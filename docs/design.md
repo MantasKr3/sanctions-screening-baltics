@@ -81,7 +81,7 @@ Every downloaded file is stored with its hash, so each decision can name the exa
 
 ## How it was tested
 
-**Offline tests.** `uv run pytest -q` runs 118 tests in about 12 seconds on a small made-up world. They check that each rule does what it says.
+**Offline tests.** `uv run pytest -q` runs 123 tests in about 12 seconds on a small made-up world. They check that each rule does what it says.
 
 **Evaluation.** `uv run screening eval` runs the whole system on the real lists and registers and checks these targets:
 

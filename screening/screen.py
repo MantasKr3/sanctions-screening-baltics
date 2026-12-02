@@ -77,6 +77,16 @@ def _legal_form(world: World, name: str) -> bool:
     return any(len(w) > 1 for w in removed)
 
 
+def text_flags(field: str, text: str) -> list[tuple[str, dict]]:
+    """Flags a name earns from how it is written, before any matching."""
+    found = []
+    if what := unusual(text):
+        found.append(("unusual_characters", {"field": field, "what": " and ".join(what)}))
+    if (words := len(fold(text).split())) > LONG_NAME_WORDS:
+        found.append(("long_name", {"field": field, "words": words}))
+    return found
+
+
 def _resolve(s: Supplier, world: World, b: Builder, stale: dict) -> RegisterEntity | None:
     """Step 2: find the supplier in its country's register. Persons are not in the company registers."""
     if s.entity_type == "person":
@@ -283,14 +293,14 @@ def screen(s: Supplier, world: World, *, trigger: str, now: datetime, client=Non
         src = cfg.sources.lists.get(name)
         if src and src.tier == "binding":
             b.flag("source_stale", source=name, reason=reason)
+    for name in cfg.sources.skipped:
+        b.flag("list_skipped", source=name)
 
     # Step 1: names that read differently from how they compare.
     entered = [("supplier name", s.name, s.entity_type)] + [(f"{p.role} name {i + 1}", p.name, p.entity_type) for i, p in enumerate(s.declared_parties)]
     for field, text, entity_type in entered:
-        if what := unusual(text):
-            b.flag("unusual_characters", field=field, what=" and ".join(what))
-        if (words := len(fold(text).split())) > LONG_NAME_WORDS:
-            b.flag("long_name", field=field, words=words)
+        for flag, fields in text_flags(field, text):
+            b.flag(flag, **fields)
         if entity_type == "person" and _legal_form(world, text):
             b.flag("type_conflict", field=field)
 
@@ -323,8 +333,10 @@ def screen(s: Supplier, world: World, *, trigger: str, now: datetime, client=Non
     # Step 7 (record), with step 5 in the middle because advice reuse needs the fingerprint.
     matches, evidence = _record(b.findings, s)
 
-    supplier_hash = _hash({"input": s.model_dump(exclude={"submitted_by"}), "register": entity.model_dump() if entity else None,
-                           "parties": [p.model_dump() for p in parties]})
+    # Empty fields stay out of the hash, so a new optional field leaves every fingerprint as it was.
+    supplier_hash = _hash({"input": s.model_dump(exclude={"submitted_by"}, exclude_none=True),
+                           "register": entity.model_dump(exclude_none=True) if entity else None,
+                           "parties": [p.model_dump(exclude_none=True) for p in parties]})
     fingerprint = _hash({"supplier": supplier_hash, "status": status, "flags": sorted({f.flag for f in b.flags}),
                          "matches": sorted({(m.entity_id, m.rule, m.subject) for m in matches}),
                          "records": sorted({f.scored.entry.hash for f in b.findings if f.scored})})

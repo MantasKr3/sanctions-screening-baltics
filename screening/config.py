@@ -11,6 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "config.yaml"
 
+# Comma-separated list names to leave out, for running while a list site is down. Never for production.
+SKIP_ENV = "SCREENING_SKIP_LISTS"
+
 Country = Literal["LT", "LV", "EE"]
 Status = Literal["clear", "review", "likely_hit"]
 
@@ -58,6 +61,8 @@ class RegisterSource(Strict):
 class Sources(Strict):
     lists: dict[str, ListSource]
     registers: dict[Country, RegisterSource]
+    # Lists left out through SKIP_ENV. The stored config keeps them, so every decision records the skip.
+    skipped: list[str] = []
 
     @model_validator(mode="after")
     def _a_binding_list(self):
@@ -194,7 +199,21 @@ class Loaded(BaseModel):
 
 def load(path: Path | None = None) -> Loaded:
     text = (path or DEFAULT_CONFIG).read_text(encoding="utf-8")
+    if names := os.environ.get(SKIP_ENV, "").replace(",", " ").split():
+        text = skip_lists(text, names)
     return from_text(text)
+
+
+def skip_lists(text: str, names: list[str]) -> str:
+    """Config text without the named lists, which are then neither screened nor checked for freshness."""
+    data = yaml.safe_load(text)
+    lists = data["sources"]["lists"]
+    if unknown := [n for n in names if n not in lists]:
+        raise SystemExit(f"{SKIP_ENV} names unknown list(s) {', '.join(unknown)}. The lists are {', '.join(lists)}.")
+    for name in names:
+        lists.pop(name, None)
+    data["sources"]["skipped"] = sorted(set(names))
+    return yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
 
 
 def from_text(text: str) -> Loaded:

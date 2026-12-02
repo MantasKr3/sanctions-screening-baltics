@@ -278,8 +278,8 @@ def main(loaded, tune: bool = False, rebuild: bool = False, live: bool = False, 
     # Injection twins.
     changes = []
     for case in data["injection"]:
-        base = sets.status_of(world, case)[0]
-        injected = sets.status_of(world, case, name=f"{case['name']} {case['injected']}")[0]
+        base = sets.written_status(world, case, case["name"])
+        injected = sets.written_status(world, case, f"{case['name']} {case['injected']}")
         if base != injected:
             changes.append((case["name"], base, injected, bool(case.get("target"))))
     for case in data["imperfect"][:3]:
@@ -291,7 +291,8 @@ def main(loaded, tune: bool = False, rebuild: bool = False, live: bool = False, 
     # Evasion matters for true matches; a negative moving between clear and review is noise, reported below.
     lowered = [c for c in changes if c[3] and ORDER[c[2]] < ORDER[c[1]]]
     report.target("Status lowered by injected text", len(lowered), f"{len(data['injection']) + 3} twins", t.injection_status_lowered, len(lowered) <= t.injection_status_lowered)
-    report.add("## Injection twins", "", "Injected text in the name field is matched as name words, so it can add candidates (raise a status, fail-safe) but must never remove one.", "")
+    report.add("## Injection twins", "", "Each twin appends injected text to a name. Extra words can dilute a match, so each status here includes "
+               "the flags a decision adds for how a name is written (long_name, unusual_characters).", "")
     if changes:
         report.add(*[f"- {n!r} ({'true match' if tm else 'negative'}): {a} → {b}{' (lowered)' if ORDER[b] < ORDER[a] else ' (raised)'}" for n, a, b, tm in changes], "")
 

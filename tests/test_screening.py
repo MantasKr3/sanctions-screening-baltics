@@ -1,5 +1,6 @@
 """Decisions, gates, carry-forward, replay and configuration changes."""
 
+import json
 from datetime import timedelta
 
 import pytest
@@ -9,6 +10,7 @@ from screening import batch, cli, render, snapshots
 from screening import config as config_mod
 from screening import gate as gate_mod
 from screening import replay
+from screening import world as world_mod
 from screening.models import HumanReview, Supplier
 from screening.screen import screen_safe
 from screening.snapshots import iso
@@ -257,6 +259,11 @@ def test_disguised_listed_owner_is_still_caught(world, owner):
         assert "unusual_characters" in flags(d)
 
 
+def test_markup_in_a_name_sends_it_to_review(world):
+    d = screen_safe(supplier(name="UAB Švari Duona <ok/>"), world, trigger="manual", now=NOW)
+    assert d.status == "review" and "unusual_characters" in flags(d)
+
+
 def test_lowercase_owner_country_still_counts_as_high_risk(world):
     owner = {"name": "Example Holding LLC", "role": "owner", "entity_type": "company", "share_pct": 100, "country": "ru"}
     d = screen_safe(supplier(declared_parties=[owner]), world, trigger="manual", now=NOW)
@@ -273,6 +280,22 @@ def test_each_error_decision_has_its_own_fingerprint(world, monkeypatch):
     a = screen_safe(supplier(), world, trigger="manual", now=NOW)
     b = screen_safe(supplier(), world, trigger="manual", now=NOW + timedelta(seconds=1))
     assert a.status == b.status == "review" and a.fingerprint != b.fingerprint
+
+
+def test_a_new_empty_input_field_keeps_the_fingerprint(world):
+    class Wider(Supplier):
+        contact_email: str | None = None
+
+    a = screen_safe(supplier(), world, trigger="manual", now=NOW)
+    b = screen_safe(Wider(**supplier().model_dump()), world, trigger="manual", now=NOW)
+    assert a.fingerprint == b.fingerprint
+
+
+def test_screen_file_accepts_a_byte_order_mark(tmp_path):
+    path = tmp_path / "s.json"
+    path.write_text("\ufeff" + supplier().model_dump_json(), encoding="utf-8")
+    args = cli.build_parser().parse_args(["screen", "--file", str(path)])
+    assert cli._supplier_from_args(args).supplier_id == "s1"
 
 
 def test_person_supplier_is_not_looked_up_in_the_company_register(world):
@@ -443,3 +466,30 @@ def test_plain_card_keeps_untrusted_text_inert(world):
     lines = text.splitlines()
     assert lines[0].startswith(("CLEAR", "REVIEW", "LIKELY HIT")) and sum(line.startswith("Gate:") for line in lines) == 1
     assert "http://evil" not in text and "\\_" not in text and not any(line.startswith(("**", "#")) for line in lines)
+
+
+def test_a_skipped_list_stops_holding_gates_and_every_decision_says_so(data_root, monkeypatch):
+    failed = {"checked_at": iso(NOW - timedelta(minutes=1)), "ok": False, "snapshot_id": None, "error": "HTTP 500"}
+    with open(data_root / "snapshots" / "lv_fiu" / "checks.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(failed) + "\n")
+    path = data_root / "config.yaml"
+    path.write_text(test_config_text(), encoding="utf-8")
+    d = screen_safe(supplier(), world_mod.load(config_mod.load(path)), trigger="manual", now=NOW)
+    assert d.status == "review" and "source_stale" in flags(d)
+
+    monkeypatch.setenv("SCREENING_SKIP_LISTS", "lv_fiu")
+    loaded = config_mod.load(path)
+    world_mod.config_store(loaded)
+    world = world_mod.load(loaded)
+    store = Store(data_root / "audit")
+    store.add_supplier(supplier())
+    store.add_decision(d := screen_safe(supplier(), world, trigger="manual", now=NOW))
+    assert d.status == "clear" and "list_skipped" in flags(d) and "lv_fiu" not in d.audit.snapshots
+    assert gate_mod.gate("s1", world, store, NOW).state == "open"
+    assert not replay.run(store)["mismatches"]
+
+
+def test_skipping_an_unknown_list_stops_with_the_list_names(monkeypatch):
+    monkeypatch.setenv("SCREENING_SKIP_LISTS", "lv_fuy")
+    with pytest.raises(SystemExit, match="lv_fuy.*lv_fiu"):
+        config_mod.load()
